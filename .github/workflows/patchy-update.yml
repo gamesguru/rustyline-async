@@ -1,0 +1,41 @@
+name: Patch Update
+
+on:
+  push:
+    paths:
+      - '.patchy/config.toml'
+  workflow_dispatch:  # Allow manual triggering
+
+jobs:
+  update-patchy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # Needed for pushing to the repository
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+          persist-credentials: true # we push back to the repo
+
+      - name: Setup Git User
+        run: |
+          git config --global user.name || git config --global user.name "Actions"
+          git config --global user.email || git config --global user.email "jade+actions@ellis.link"
+
+      - name: Install Patchy
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/nik-rev/patchy/releases/latest/download/patchy-bin-installer.sh | sh
+          # The installer adds it to GITHUB_PATH for us
+
+      - name: Run Patchy
+        run: patchy run -y
+
+      - name: Push Changes
+        run: |
+          # Extract the branch name from config.toml
+          BRANCH=$(grep "local-branch" .patchy/config.toml | cut -d '"' -f 2 || echo "continuwuity-changes")
+
+          # Push changes to the branch
+          git push origin $BRANCH --force

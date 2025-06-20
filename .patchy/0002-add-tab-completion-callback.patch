@@ -1,0 +1,70 @@
+From de26100b0db03e419a3d8e1dd26895d170d1fe50 Mon Sep 17 00:00:00 2001
+From: Jason Volk <jason@zemos.net>
+Date: Fri, 5 Jul 2024 00:38:13 +0000
+Subject: [PATCH 1/8] add tab completion callback
+
+Signed-off-by: Jason Volk <jason@zemos.net>
+---
+ src/lib.rs  |  7 +++++++
+ src/line.rs | 13 +++++++++++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 1bb894c..4f06e16 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -308,6 +308,13 @@ impl Readline {
+ 	pub fn add_history_entry(&mut self, entry: String) -> Option<()> {
+ 		self.history_sender.unbounded_send(entry).ok()
+ 	}
++
++	pub fn set_tab_completer<F>(&mut self, completer: F)
++		where
++			F: Fn(&str) -> String + Send + Sync + 'static,
++	{
++		let _ = self.line.completer.insert(Box::new(completer));
++	}
+ }
+ 
+ impl Drop for Readline {
+diff --git a/src/line.rs b/src/line.rs
+index bf53dc6..5a7d3d6 100644
+--- a/src/line.rs
++++ b/src/line.rs
+@@ -9,6 +9,8 @@ use unicode_width::UnicodeWidthStr;
+ 
+ use crate::{History, ReadlineError, ReadlineEvent};
+ 
++pub type Completer = dyn Fn(&str) -> String + Send + Sync;
++
+ #[derive(Default)]
+ pub struct LineState {
+ 	// Unicode Line
+@@ -30,6 +32,8 @@ pub struct LineState {
+ 	term_size: (u16, u16),
+ 
+ 	pub history: History,
++
++	pub completer: Option<Box<Completer>>,
+ }
+ 
+ impl LineState {
+@@ -396,6 +400,15 @@ impl LineState {
+ 						self.render(term)?;
+ 					}
+ 				}
++				KeyCode::Tab => {
++					// tab completion callback
++					if let Some(completer) = self.completer.as_ref() {
++						self.line = completer(&self.line);
++						self.clear(term)?;
++						self.move_cursor(100000)?;
++						self.render(term)?;
++					}
++				}
+ 				// Add character to line and output
+ 				KeyCode::Char(c) => {
+ 					self.clear(term)?;
+-- 
+2.39.5 (Apple Git-154)
+
